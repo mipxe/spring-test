@@ -2,10 +2,12 @@ package com.example.task.service;
 
 import com.example.task.*;
 import jakarta.persistence.EntityNotFoundException;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
@@ -30,9 +32,6 @@ public class TaskService {
     }
 
     public Task createTask(Task task) {
-        if (task.id() != null) {
-            throw new IllegalArgumentException("Id should be empty");
-        }
         if (task.status() != null) {
             throw new IllegalArgumentException("Status should be empty");
         }
@@ -41,8 +40,9 @@ public class TaskService {
                 task.creatorId(),
                 task.assignedUserId(),
                 TaskStatus.CREATED,
-                task.createDateTime(),
+                LocalDateTime.now(),
                 task.deadlineDate(),
+                task.doneDateTime(),
                 task.priority()
         );
         taskRepository.save(taskEntity);
@@ -62,6 +62,7 @@ public class TaskService {
                 task.status(),
                 task.createDateTime(),
                 task.deadlineDate(),
+                task.doneDateTime(),
                 task.priority()
         );
         TaskEntity savedTask = taskRepository.save(newTask);
@@ -91,7 +92,10 @@ public class TaskService {
         TaskEntity updateTask = taskRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Not found task by id = " + id));
         if (updateTask.getAssignedUserId() == null) {
-            throw new IllegalStateException("Cannot modify task: getAssignedUserId=" + updateTask.getAssignedUserId());
+            throw new IllegalArgumentException("GetAssignedUserId is null: id=" + id);
+        }
+        if (updateTask.getStatus() == TaskStatus.DONE) {
+            throw new IllegalStateException("Cannot modify task: status=" + updateTask.getStatus());
         }
         log.info("assigned_user_id = {}", updateTask.getAssignedUserId());
         List<TaskEntity> taskEntityList = taskRepository.findAll();
@@ -117,6 +121,18 @@ public class TaskService {
         return convertToTask(updateTask);
     }
 
+    public Task completeTask(Long id) {
+        TaskEntity taskEntity = taskRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Not found task by id = " + id));
+        if (taskEntity.getAssignedUserId() == null) {
+            throw new IllegalArgumentException("GetAssignedUserId is null: id=" + id);
+        }
+        taskEntity.setDoneDateTime(LocalDateTime.now());
+        taskEntity.setStatus(TaskStatus.DONE);
+        taskRepository.save(taskEntity);
+        return convertToTask(taskEntity);
+    }
+
     private Task convertToTask(TaskEntity task) {
         return new Task(
                 task.getId(),
@@ -125,6 +141,7 @@ public class TaskService {
                 task.getStatus(),
                 task.getCreateDateTime(),
                 task.getDeadlineDate(),
+                task.getDoneDateTime(),
                 task.getPriority()
         );
     }

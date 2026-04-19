@@ -29,6 +29,9 @@ public class TaskEntity {
     @Column(name = "deadline_date")
     private LocalDate deadlineDate;
 
+    @Column(name = "done_date_time")
+    private LocalDateTime doneDateTime;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "priority")
     private TaskPriority priority;
@@ -43,6 +46,7 @@ public class TaskEntity {
             TaskStatus status,
             LocalDateTime createDateTime,
             LocalDate deadlineDate,
+            LocalDateTime doneDateTime,
             TaskPriority priority
     ) {
         this.id = id;
@@ -51,6 +55,7 @@ public class TaskEntity {
         this.status = status;
         this.createDateTime = createDateTime;
         this.deadlineDate = deadlineDate;
+        this.doneDateTime = doneDateTime;
         this.priority = priority;
     }
 
@@ -100,6 +105,14 @@ public class TaskEntity {
 
     public void setDeadlineDate(LocalDate deadlineDate) {
         this.deadlineDate = deadlineDate;
+    }
+
+    public LocalDateTime getDoneDateTime() {
+        return doneDateTime;
+    }
+
+    public void setDoneDateTime(LocalDateTime doneDateTime) {
+        this.doneDateTime = doneDateTime;
     }
 
     public TaskPriority getPriority() {
