@@ -2,6 +2,7 @@ package com.example.task.controller;
 
 import com.example.task.Task;
 import com.example.task.service.TaskService;
+import jakarta.persistence.EntityNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -27,7 +28,7 @@ public class TaskController {
         try {
             return ResponseEntity.status(HttpStatus.OK)
                     .body(taskService.getTaskById(id));
-        } catch (NoSuchElementException e) {
+        } catch (EntityNotFoundException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .build();
         }
@@ -50,6 +51,18 @@ public class TaskController {
                 .body(newTask);
     }
 
+    @PostMapping("/{id}/start")
+    public ResponseEntity<Task> startTask(@PathVariable("id") Long id) {
+        log.info("Called startTask: id={}", id);
+        try {
+            return ResponseEntity.status(HttpStatus.OK)
+                    .body(taskService.startTask(id));
+        } catch (EntityNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .build();
+        }
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<Task> updateTaskById(
             @PathVariable("id") Long id,
@@ -59,7 +72,7 @@ public class TaskController {
         try {
             return ResponseEntity.status(HttpStatus.OK)
                     .body(taskService.updateTaskById(id, task));
-        } catch (NoSuchElementException e) {
+        } catch (EntityNotFoundException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .build();
         }
@@ -71,7 +84,7 @@ public class TaskController {
         try {
             return ResponseEntity.status(HttpStatus.OK)
                     .body(taskService.progressTaskById(id));
-        } catch (NoSuchElementException e) {
+        } catch (EntityNotFoundException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .build();
         }
@@ -84,7 +97,7 @@ public class TaskController {
             taskService.deleteTaskById(id);
             return ResponseEntity.status(HttpStatus.OK)
                     .build();
-        } catch (NoSuchElementException e) {
+        } catch (EntityNotFoundException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .build();
         }

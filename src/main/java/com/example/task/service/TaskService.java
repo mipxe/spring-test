@@ -1,38 +1,32 @@
 package com.example.task.service;
 
-import com.example.task.Task;
-import com.example.task.TaskPriority;
-import com.example.task.TaskStatus;
-import org.jspecify.annotations.Nullable;
+import com.example.task.*;
+import jakarta.persistence.EntityNotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.NoSuchElementException;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.*;
 
 @Service
 public class TaskService {
-    private final Map<Long, Task> taskMap;
-    private AtomicLong idCounter;
+    private final TaskRepository taskRepository;
+    private static final Logger log = LoggerFactory.getLogger(TaskService.class);
 
-    public TaskService() {
-        this.taskMap = new HashMap<>();
-        this.idCounter = new AtomicLong();
+    public TaskService(TaskRepository taskRepository) {
+        this.taskRepository = taskRepository;
     }
 
     public Task getTaskById(Long id) {
-        if (!taskMap.containsKey(id)) {
-            throw new NoSuchElementException("Not found task by id = " + id);
-        }
-        return taskMap.get(id);
+        TaskEntity task = taskRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Not found task by id = " + id));
+        return convertToTask(task);
     }
 
     public List<Task> getAllTasks() {
-        return taskMap.values().stream().toList();
+        return taskRepository.findAll().stream()
+                .map(this::convertToTask)
+                .toList();
     }
 
     public Task createTask(Task task) {
@@ -42,8 +36,8 @@ public class TaskService {
         if (task.status() != null) {
             throw new IllegalArgumentException("Status should be empty");
         }
-        Task newTask = new Task(
-                idCounter.incrementAndGet(),
+        TaskEntity taskEntity = new TaskEntity(
+                null,
                 task.creatorId(),
                 task.assignedUserId(),
                 TaskStatus.CREATED,
@@ -51,18 +45,17 @@ public class TaskService {
                 task.deadlineDate(),
                 task.priority()
         );
-        taskMap.put(newTask.id(), newTask);
-        return newTask;
+        taskRepository.save(taskEntity);
+        return convertToTask(taskEntity);
     }
 
     public Task updateTaskById(Long id, Task task) {
-        if (!taskMap.containsKey(id)) {
-            throw new NoSuchElementException("Not found task by id = " + id);
+        TaskEntity updateTask = taskRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Not found task by id = " + id));
+        if (updateTask.getStatus() == TaskStatus.DONE) {
+            throw new IllegalStateException("Cannot modify task: status=" + updateTask.getStatus());
         }
-        if (taskMap.get(id).status() == TaskStatus.DONE) {
-            throw new IllegalStateException("Cannot modify task: status=" + taskMap.get(id).status());
-        }
-        Task updateTask = new Task(
+        TaskEntity newTask = new TaskEntity(
                 id,
                 task.creatorId(),
                 task.assignedUserId(),
@@ -71,35 +64,68 @@ public class TaskService {
                 task.deadlineDate(),
                 task.priority()
         );
-        taskMap.put(id, updateTask);
-        return updateTask;
+        TaskEntity savedTask = taskRepository.save(newTask);
+        return convertToTask(savedTask);
     }
 
     public void deleteTaskById(Long id) {
-        if (!taskMap.containsKey(id)) {
-            throw new NoSuchElementException("Not found task by id = " + id);
+        if (!taskRepository.existsById(id)) {
+            throw new EntityNotFoundException("Not found task by id = " + id);
         }
-        taskMap.remove(id);
+        taskRepository.deleteById(id);
+        log.info("Successfully deleted task: id={}", id);
     }
 
     public Task progressTaskById(Long id) {
-        if (!taskMap.containsKey(id)) {
-            throw new NoSuchElementException("Not found task by id = " + id);
+        TaskEntity updateTask = taskRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Not found task by id = " + id));
+        if (updateTask.getStatus() != TaskStatus.DONE) {
+            throw new IllegalStateException("Cannot modify task: status=" + updateTask.getStatus());
         }
-        Task task = taskMap.get(id);
-        if (task.status() != TaskStatus.DONE) {
-            throw new IllegalStateException("Cannot modify task: status=" + task.status());
+        updateTask.setStatus(TaskStatus.IN_PROGRESS);
+        taskRepository.save(updateTask);
+        return convertToTask(updateTask);
+    }
+
+    public Task startTask(Long id) {
+        TaskEntity updateTask = taskRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Not found task by id = " + id));
+        if (updateTask.getAssignedUserId() == null) {
+            throw new IllegalStateException("Cannot modify task: getAssignedUserId=" + updateTask.getAssignedUserId());
         }
-        Task updateTask = new Task(
-                id,
-                task.creatorId(),
-                task.assignedUserId(),
-                TaskStatus.IN_PROGRESS,
-                task.createDateTime(),
-                task.deadlineDate(),
-                task.priority()
+        log.info("assigned_user_id = {}", updateTask.getAssignedUserId());
+        List<TaskEntity> taskEntityList = taskRepository.findAll();
+        long count = 0L;
+        for (TaskEntity taskEntity : taskEntityList) {
+            if (Objects.equals(taskEntity.getId(), updateTask.getId())) {
+                continue;
+            }
+            if (taskEntity.getStatus() != TaskStatus.IN_PROGRESS) {
+                continue;
+            }
+            if (Objects.equals(taskEntity.getAssignedUserId(), updateTask.getAssignedUserId())) {
+                count++;
+            }
+        }
+        log.info("count of tasks = {}", count);
+        if (count >= 4) {
+            throw new IllegalStateException("Cannot start task: task limit has been reached by id = "
+                    + updateTask.getAssignedUserId());
+        }
+        updateTask.setStatus(TaskStatus.IN_PROGRESS);
+        taskRepository.save(updateTask);
+        return convertToTask(updateTask);
+    }
+
+    private Task convertToTask(TaskEntity task) {
+        return new Task(
+                task.getId(),
+                task.getCreatorId(),
+                task.getAssignedUserId(),
+                task.getStatus(),
+                task.getCreateDateTime(),
+                task.getDeadlineDate(),
+                task.getPriority()
         );
-        taskMap.put(id, updateTask);
-        return updateTask;
     }
 }
