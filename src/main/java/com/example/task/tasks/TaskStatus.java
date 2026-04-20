@@ -1,4 +1,4 @@
-package com.example.task;
+package com.example.task.tasks;
 
 public enum TaskStatus {
     CREATED,

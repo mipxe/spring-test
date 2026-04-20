@@ -1,4 +1,4 @@
-package com.example.task;
+package com.example.task.tasks;
 
 import jakarta.persistence.*;
 

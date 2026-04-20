@@ -1,4 +1,4 @@
-package com.example.task;
+package com.example.task.web;
 
 import jakarta.persistence.EntityNotFoundException;
 import org.slf4j.Logger;

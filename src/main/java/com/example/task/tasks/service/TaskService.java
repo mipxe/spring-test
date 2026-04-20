@@ -1,10 +1,10 @@
-package com.example.task.service;
+package com.example.task.tasks.service;
 
-import com.example.task.*;
+import com.example.task.tasks.*;
 import jakarta.persistence.EntityNotFoundException;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -14,20 +14,32 @@ import java.util.*;
 public class TaskService {
     private final TaskRepository taskRepository;
     private static final Logger log = LoggerFactory.getLogger(TaskService.class);
+    private final TaskMapper mapper;
 
-    public TaskService(TaskRepository taskRepository) {
+    public TaskService(TaskRepository taskRepository, TaskMapper mapper) {
         this.taskRepository = taskRepository;
+        this.mapper = mapper;
     }
 
     public Task getTaskById(Long id) {
         TaskEntity task = taskRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Not found task by id = " + id));
-        return convertToTask(task);
+        return mapper.toDomain(task);
     }
 
-    public List<Task> getAllTasks() {
-        return taskRepository.findAll().stream()
-                .map(this::convertToTask)
+    public List<Task> searchAllByFilter(TaskSearchFilter filter) {
+        int pageSize = filter.pageSize() != null ? filter.pageSize() : 10;
+        int pageNum = filter.pageNum() != null ? filter.pageNum() : 0;
+        Pageable pageable = Pageable.ofSize(pageSize).withPage(pageNum);
+        List<TaskEntity> taskEntityList = taskRepository.searchAllByFilter(
+                filter.creatorId(),
+                filter.assignedUserId(),
+                filter.status(),
+                filter.priority(),
+                pageable
+        );
+        return taskEntityList.stream()
+                .map(mapper::toDomain)
                 .toList();
     }
 
@@ -35,18 +47,11 @@ public class TaskService {
         if (task.status() != null) {
             throw new IllegalArgumentException("Status should be empty");
         }
-        TaskEntity taskEntity = new TaskEntity(
-                null,
-                task.creatorId(),
-                task.assignedUserId(),
-                TaskStatus.CREATED,
-                LocalDateTime.now(),
-                task.deadlineDate(),
-                task.doneDateTime(),
-                task.priority()
-        );
+        TaskEntity taskEntity = mapper.toEntity(task);
+        taskEntity.setStatus(TaskStatus.CREATED);
+        taskEntity.setCreateDateTime(LocalDateTime.now());
         taskRepository.save(taskEntity);
-        return convertToTask(taskEntity);
+        return mapper.toDomain(taskEntity);
     }
 
     public Task updateTaskById(Long id, Task task) {
@@ -55,18 +60,10 @@ public class TaskService {
         if (updateTask.getStatus() == TaskStatus.DONE) {
             throw new IllegalStateException("Cannot modify task: status=" + updateTask.getStatus());
         }
-        TaskEntity newTask = new TaskEntity(
-                id,
-                task.creatorId(),
-                task.assignedUserId(),
-                task.status(),
-                task.createDateTime(),
-                task.deadlineDate(),
-                task.doneDateTime(),
-                task.priority()
-        );
+        TaskEntity newTask = mapper.toEntity(task);
+        newTask.setId(id);
         TaskEntity savedTask = taskRepository.save(newTask);
-        return convertToTask(savedTask);
+        return mapper.toDomain(savedTask);
     }
 
     public void deleteTaskById(Long id) {
@@ -85,7 +82,7 @@ public class TaskService {
         }
         updateTask.setStatus(TaskStatus.IN_PROGRESS);
         taskRepository.save(updateTask);
-        return convertToTask(updateTask);
+        return mapper.toDomain(updateTask);
     }
 
     public Task startTask(Long id) {
@@ -98,27 +95,18 @@ public class TaskService {
             throw new IllegalStateException("Cannot modify task: status=" + updateTask.getStatus());
         }
         log.info("assigned_user_id = {}", updateTask.getAssignedUserId());
-        List<TaskEntity> taskEntityList = taskRepository.findAll();
-        long count = 0L;
-        for (TaskEntity taskEntity : taskEntityList) {
-            if (Objects.equals(taskEntity.getId(), updateTask.getId())) {
-                continue;
-            }
-            if (taskEntity.getStatus() != TaskStatus.IN_PROGRESS) {
-                continue;
-            }
-            if (Objects.equals(taskEntity.getAssignedUserId(), updateTask.getAssignedUserId())) {
-                count++;
-            }
-        }
-        log.info("count of tasks = {}", count);
-        if (count >= 4) {
+        List<Long> listIds = taskRepository.findTasksByAssignedUserId(
+                updateTask.getAssignedUserId(),
+                TaskStatus.IN_PROGRESS
+        );
+        log.info("count of tasks = {}", listIds.size());
+        if (listIds.size() >= 4) {
             throw new IllegalStateException("Cannot start task: task limit has been reached by id = "
                     + updateTask.getAssignedUserId());
         }
         updateTask.setStatus(TaskStatus.IN_PROGRESS);
         taskRepository.save(updateTask);
-        return convertToTask(updateTask);
+        return mapper.toDomain(updateTask);
     }
 
     public Task completeTask(Long id) {
@@ -127,22 +115,12 @@ public class TaskService {
         if (taskEntity.getAssignedUserId() == null) {
             throw new IllegalArgumentException("GetAssignedUserId is null: id=" + id);
         }
+        if (taskEntity.getStatus() == TaskStatus.DONE) {
+            throw new IllegalStateException("Cannot modify task: status=" + taskEntity.getStatus());
+        }
         taskEntity.setDoneDateTime(LocalDateTime.now());
         taskEntity.setStatus(TaskStatus.DONE);
         taskRepository.save(taskEntity);
-        return convertToTask(taskEntity);
-    }
-
-    private Task convertToTask(TaskEntity task) {
-        return new Task(
-                task.getId(),
-                task.getCreatorId(),
-                task.getAssignedUserId(),
-                task.getStatus(),
-                task.getCreateDateTime(),
-                task.getDeadlineDate(),
-                task.getDoneDateTime(),
-                task.getPriority()
-        );
+        return mapper.toDomain(taskEntity);
     }
 }

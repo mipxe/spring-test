@@ -1,8 +1,10 @@
-package com.example.task.controller;
+package com.example.task.tasks.controller;
 
-import com.example.task.Task;
-import com.example.task.service.TaskService;
-import jakarta.persistence.EntityNotFoundException;
+import com.example.task.tasks.Task;
+import com.example.task.tasks.TaskPriority;
+import com.example.task.tasks.TaskSearchFilter;
+import com.example.task.tasks.TaskStatus;
+import com.example.task.tasks.service.TaskService;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,10 +32,25 @@ public class TaskController {
     }
 
     @GetMapping()
-    public ResponseEntity<List<Task>> getAllTasks() {
+    public ResponseEntity<List<Task>> getAllTasks(
+            @RequestParam(name = "creatorId", required = false) Long creatorId,
+            @RequestParam(name = "assignedUserId", required = false) Long assignedUserId,
+            @RequestParam(name = "status", required = false) TaskStatus status,
+            @RequestParam(name = "priority", required = false) TaskPriority priority,
+            @RequestParam(name = "pageSize", required = false) Integer pageSize,
+            @RequestParam(name = "pageNum", required = false) Integer pageNum
+    ) {
         log.info("Called getAllTasks");
+        TaskSearchFilter filter = new TaskSearchFilter(
+                creatorId,
+                assignedUserId,
+                status,
+                priority,
+                pageSize,
+                pageNum
+        );
         return ResponseEntity.status(HttpStatus.OK)
-                .body(taskService.getAllTasks());
+                .body(taskService.searchAllByFilter(filter));
     }
 
     @PostMapping()
